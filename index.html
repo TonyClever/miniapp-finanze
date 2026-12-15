@@ -69,7 +69,7 @@
   .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
   .ring .bg { stroke: rgba(255,255,255,.09); }
   .ring .fg { stroke: var(--ringc, var(--green)); stroke-linecap: round; transition: stroke-dasharray 1s ease, stroke .4s; }
-  .ring .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring .mid { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .ring .perc { font-size: 30px; font-weight: 800; letter-spacing: -.03em; }
   .ring .small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
   .info { flex: 1; min-width: 220px; }
@@ -78,9 +78,20 @@
   .riga span:first-child { color: var(--muted); }
   .riga b { font-variant-numeric: tabular-nums; }
   .pill { display: inline-block; margin-top: 12px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
-          background: color-mix(in srgb, var(--ringc, var(--green)) 18%, transparent); color: var(--ringc, var(--green)); }
+          background: rgba(255,255,255,.08); color: var(--ringc, var(--green)); }
   .titolo { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
   .titolo h2 { margin: 0; font-size: 17px; }
+  .sezione { margin: 26px 0 12px; font-size: 17px; font-weight: 700; }
+
+  .conti { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 640px) { .conti { grid-template-columns: repeat(3, 1fr); } }
+  .conto { position: relative; overflow: hidden; }
+  .conto::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--c); }
+  .conto .nome { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; margin-bottom: 10px; }
+  .conto .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .conto .value { color: var(--c); font-size: 24px; }
+  .conto .riga { font-size: 14px; padding: 6px 0; }
+  .vuoto { color: var(--muted); font-size: 13px; margin-top: 8px; }
 
   #msg { text-align: center; color: var(--muted); padding: 60px 10px; }
   .hidden { display: none; }
@@ -126,6 +137,9 @@
       </div>
       <div id="budget-no" class="sub hidden">Nessun budget impostato per questo periodo.</div>
     </section>
+
+    <div class="sezione">Per conto</div>
+    <section class="conti" id="conti"></section>
   </div>
 </div>
 
@@ -134,6 +148,7 @@
   var tg = window.Telegram && window.Telegram.WebApp;
   var $ = function (id) { return document.getElementById(id); };
   var euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+  var COLORI_CONTO = { 'Trade Republic': '#60a5fa', 'Intesa Sanpaolo': '#34d399', 'Revolut': '#a78bfa' };
 
   function messaggio(t) { $('msg').textContent = t; $('msg').classList.remove('hidden'); $('dash').classList.add('hidden'); }
 
@@ -151,7 +166,40 @@
         if (!d.ok) { messaggio('Accesso negato: ' + d.errore); return; }
         disegna(d);
       })
-      .catch(function (e) { messaggio('Errore di connessione: ' + e.message); });
+      .catch(function (e) { messaggio('Errore: ' + e.message); });
+  }
+
+  function riga(etichetta, valore) {
+    var r = document.createElement('div');
+    r.className = 'riga';
+    var a = document.createElement('span'); a.textContent = etichetta;
+    var b = document.createElement('b'); b.textContent = valore;
+    r.appendChild(a); r.appendChild(b);
+    return r;
+  }
+
+  function schedaConto(c) {
+    var card = document.createElement('div');
+    card.className = 'card conto';
+    card.style.setProperty('--c', COLORI_CONTO[c.nome] || '#fbbf24');
+
+    var nome = document.createElement('div');
+    nome.className = 'nome';
+    var dot = document.createElement('span'); dot.className = 'dot';
+    var tx = document.createElement('span'); tx.textContent = c.nome;
+    nome.appendChild(dot); nome.appendChild(tx);
+    card.appendChild(nome);
+
+    var lab = document.createElement('div'); lab.className = 'label'; lab.textContent = 'Uscite';
+    var val = document.createElement('div'); val.className = 'value'; val.textContent = euro.format(c.uscite);
+    card.appendChild(lab); card.appendChild(val);
+    card.appendChild(riga('Entrate', euro.format(c.entrate)));
+    card.appendChild(riga('Investito', euro.format(c.investito)));
+    if (!c.n) {
+      var v = document.createElement('div'); v.className = 'vuoto'; v.textContent = 'Nessun movimento in questo periodo';
+      card.appendChild(v);
+    }
+    return card;
   }
 
   function disegna(d) {
@@ -177,7 +225,7 @@
       date.appendChild(b);
     }
 
-    // riquadri
+    // riquadri generali
     $('k-entrate').textContent = euro.format(d.entrate);
     $('k-uscite').textContent = euro.format(d.uscite);
     $('k-investito').textContent = euro.format(d.investito);
@@ -187,17 +235,16 @@
     $('budget-ok').classList.toggle('hidden', !t);
     $('budget-no').classList.toggle('hidden', !!t);
     if (t) {
-      var colore = t.perc > 100 ? 'var(--red)' : (t.perc >= 80 ? 'var(--amber)' : 'var(--green)');
+      var colore = t.perc > 100 ? '#fb7185' : (t.perc >= 80 ? '#fbbf24' : '#34d399');
       var stato = t.perc > 100 ? 'Budget superato' : (t.perc >= 80 ? 'Attenzione' : 'Sotto controllo');
-      var box = $('budget-ok');
-      box.style.setProperty('--ringc', colore);
+      $('budget-ok').style.setProperty('--ringc', colore);
       $('b-stato').style.setProperty('--ringc', colore);
       $('b-stato').textContent = stato;
       $('b-perc').textContent = Math.round(t.perc) + '%';
       $('b-speso').textContent = euro.format(t.speso);
       $('b-budget').textContent = euro.format(t.budget);
       $('b-residuo').textContent = euro.format(t.residuo);
-      $('b-residuo').style.color = t.residuo < 0 ? 'var(--red)' : 'var(--green)';
+      $('b-residuo').style.color = t.residuo < 0 ? '#fb7185' : '#34d399';
       $('b-giorni-riga').classList.toggle('hidden', !t.giorni);
       $('b-algiorno-riga').classList.toggle('hidden', !t.algiorno);
       if (t.giorni) $('b-giorni').textContent = t.giorni;
@@ -210,6 +257,12 @@
         anello.style.strokeDasharray = (Math.min(t.perc, 100) / 100 * C) + ' ' + C;
       }, 60);
     }
+
+    // schede per conto
+    var box = $('conti');
+    box.innerHTML = '';
+    (d.conti || []).forEach(function (c) { box.appendChild(schedaConto(c)); });
+    if (d.altri) box.appendChild(schedaConto(d.altri));
 
     $('msg').classList.add('hidden');
     $('dash').classList.remove('hidden');
