@@ -8,15 +8,37 @@
 </head>
 <body style="font-family: sans-serif; text-align: center; padding: 40px;">
   <h1>Ciao! 👋</h1>
-  <p id="stato">Pagina caricata.</p>
+  <p id="stato">Caricamento…</p>
+  <h2 id="numero"></h2>
+  <p id="periodo" style="color: #666;"></p>
   <script>
+    var URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyGKfI-jWli9SAXYa1dlIdoMId3BTeFQTtxk5ZM0lwPw22zzfJLu1kqlP6H0Lw5RDY/exec';
     var tg = window.Telegram && window.Telegram.WebApp;
-    var el = document.getElementById('stato');
+    var stato = document.getElementById('stato');
+
     if (tg && tg.initData) {
       tg.ready();
-      el.textContent = 'Aperta dentro Telegram ✅';
+      stato.textContent = 'Aperta dentro Telegram ✅ Leggo i dati…';
+      fetch(URL_SCRIPT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: tg.initData
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d.ok) {
+            stato.textContent = 'Uscite del periodo:';
+            document.getElementById('numero').textContent = d.uscite_testo;
+            document.getElementById('periodo').textContent = d.periodo;
+          } else {
+            stato.textContent = 'Accesso negato: ' + d.errore;
+          }
+        })
+        .catch(function (e) {
+          stato.textContent = 'Errore di connessione: ' + e.message;
+        });
     } else {
-      el.textContent = 'Aperta fuori da Telegram (browser normale).';
+      stato.textContent = 'Aperta fuori da Telegram (browser normale). Nessun dato.';
     }
   </script>
 </body>
