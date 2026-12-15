@@ -83,6 +83,22 @@
   .titolo h2 { margin: 0; font-size: 17px; }
   .sezione { margin: 26px 0 12px; font-size: 17px; font-weight: 700; }
 
+  /* categorie */
+  .leg { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; }
+  .leg .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .leg .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .leg .p { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .cat { padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .cat:last-child { border-bottom: 0; }
+  .cat .top { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+  .cat .top .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .cat .top .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cat .top b { font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.09); margin-top: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; }
+  .cat .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 5px; }
+
+  /* conti */
   .conti { display: grid; grid-template-columns: 1fr; gap: 12px; }
   @media (min-width: 640px) { .conti { grid-template-columns: repeat(3, 1fr); } }
   .conto { position: relative; overflow: hidden; }
@@ -91,6 +107,8 @@
   .conto .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
   .conto .value { color: var(--c); font-size: 24px; }
   .conto .riga { font-size: 14px; padding: 6px 0; }
+  .conto.allarme { border-color: #fb7185; background: rgba(251,113,133,.10); }
+  .conto .avviso { margin-top: 10px; font-size: 13px; font-weight: 600; color: #fb7185; }
   .vuoto { color: var(--muted); font-size: 13px; margin-top: 8px; }
 
   #msg { text-align: center; color: var(--muted); padding: 60px 10px; }
@@ -138,6 +156,21 @@
       <div id="budget-no" class="sub hidden">Nessun budget impostato per questo periodo.</div>
     </section>
 
+    <div class="sezione">Spese per categoria</div>
+    <section class="card">
+      <div id="cat-vuoto" class="sub hidden">Nessuna spesa in questo periodo.</div>
+      <div id="cat-ok">
+        <div class="budget">
+          <div class="ring" style="width:170px;height:170px;">
+            <svg viewBox="0 0 120 120" id="donut"></svg>
+            <div class="mid"><div class="perc" id="c-tot" style="font-size:19px;"></div><div class="small">uscite</div></div>
+          </div>
+          <div class="info" id="legenda"></div>
+        </div>
+        <div id="lista" style="margin-top:18px;"></div>
+      </div>
+    </section>
+
     <div class="sezione">Per conto</div>
     <section class="conti" id="conti"></section>
   </div>
@@ -148,7 +181,10 @@
   var tg = window.Telegram && window.Telegram.WebApp;
   var $ = function (id) { return document.getElementById(id); };
   var euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
-  var COLORI_CONTO = { 'Trade Republic': '#60a5fa', 'Intesa Sanpaolo': '#34d399', 'Revolut': '#a78bfa' };
+  var COLORI_CONTO = { 'Trade Republic': '#60a5fa', 'Intesa Sanpaolo': '#34d399', 'Revolut': '#a78bfa', 'Altro': '#fb7185' };
+  var PALETTE = ['#60a5fa', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#22d3ee', '#f97316'];
+  var GRIGIO = '#64748b';
+  var SVGNS = 'http://www.w3.org/2000/svg';
 
   function messaggio(t) { $('msg').textContent = t; $('msg').classList.remove('hidden'); $('dash').classList.add('hidden'); }
 
@@ -169,37 +205,124 @@
       .catch(function (e) { messaggio('Errore: ' + e.message); });
   }
 
+  function el(tag, classe, testo) {
+    var e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (testo !== undefined) e.textContent = testo;
+    return e;
+  }
+
   function riga(etichetta, valore) {
-    var r = document.createElement('div');
-    r.className = 'riga';
-    var a = document.createElement('span'); a.textContent = etichetta;
-    var b = document.createElement('b'); b.textContent = valore;
-    r.appendChild(a); r.appendChild(b);
+    var r = el('div', 'riga');
+    r.appendChild(el('span', '', etichetta));
+    r.appendChild(el('b', '', valore));
     return r;
   }
 
   function schedaConto(c) {
-    var card = document.createElement('div');
-    card.className = 'card conto';
+    var allarme = c.nome === 'Altro';
+    var card = el('div', 'card conto' + (allarme ? ' allarme' : ''));
     card.style.setProperty('--c', COLORI_CONTO[c.nome] || '#fbbf24');
 
-    var nome = document.createElement('div');
-    nome.className = 'nome';
-    var dot = document.createElement('span'); dot.className = 'dot';
-    var tx = document.createElement('span'); tx.textContent = c.nome;
-    nome.appendChild(dot); nome.appendChild(tx);
+    var nome = el('div', 'nome');
+    nome.appendChild(el('span', 'dot'));
+    nome.appendChild(el('span', '', c.nome));
     card.appendChild(nome);
 
-    var lab = document.createElement('div'); lab.className = 'label'; lab.textContent = 'Uscite';
-    var val = document.createElement('div'); val.className = 'value'; val.textContent = euro.format(c.uscite);
-    card.appendChild(lab); card.appendChild(val);
+    card.appendChild(el('div', 'label', 'Uscite'));
+    card.appendChild(el('div', 'value', euro.format(c.uscite)));
     card.appendChild(riga('Entrate', euro.format(c.entrate)));
     card.appendChild(riga('Investito', euro.format(c.investito)));
-    if (!c.n) {
-      var v = document.createElement('div'); v.className = 'vuoto'; v.textContent = 'Nessun movimento in questo periodo';
-      card.appendChild(v);
+    if (allarme) {
+      card.appendChild(el('div', 'avviso', '⚠️ Da controllare: ci sono movimenti con un conto non riconosciuto'));
+    } else if (!c.n) {
+      card.appendChild(el('div', 'vuoto', 'Nessun movimento in questo periodo'));
     }
     return card;
+  }
+
+  function disegnaCategorie(d) {
+    var cats = d.categorie || [];
+    var pos = cats.filter(function (c) { return c.speso > 0; });
+    var totale = 0;
+    pos.forEach(function (c) { totale += c.speso; });
+
+    $('cat-ok').classList.toggle('hidden', !cats.length);
+    $('cat-vuoto').classList.toggle('hidden', cats.length > 0);
+    if (!cats.length) return;
+
+    // colore di ogni categoria: le prime 7 hanno un colore, le altre grigio
+    var colore = {};
+    pos.forEach(function (c, i) { colore[c.nome] = i < PALETTE.length ? PALETTE[i] : GRIGIO; });
+
+    // anello
+    var svg = $('donut');
+    svg.innerHTML = '';
+    var C = 2 * Math.PI * 52;
+    var fondo = document.createElementNS(SVGNS, 'circle');
+    fondo.setAttribute('cx', 60); fondo.setAttribute('cy', 60); fondo.setAttribute('r', 52);
+    fondo.setAttribute('fill', 'none'); fondo.setAttribute('stroke', 'rgba(255,255,255,.09)'); fondo.setAttribute('stroke-width', 14);
+    svg.appendChild(fondo);
+
+    var gruppi = pos.slice(0, PALETTE.length).map(function (c) { return { nome: c.nome, v: c.speso, col: colore[c.nome] }; });
+    var resto = 0;
+    pos.slice(PALETTE.length).forEach(function (c) { resto += c.speso; });
+    if (resto > 0) gruppi.push({ nome: 'Altre categorie', v: resto, col: GRIGIO });
+
+    var offset = 0;
+    gruppi.forEach(function (g) {
+      var len = g.v / totale * C;
+      var gap = len > 4 ? 2 : 0;
+      var s = document.createElementNS(SVGNS, 'circle');
+      s.setAttribute('cx', 60); s.setAttribute('cy', 60); s.setAttribute('r', 52);
+      s.setAttribute('fill', 'none'); s.setAttribute('stroke', g.col); s.setAttribute('stroke-width', 14);
+      s.setAttribute('stroke-dasharray', (len - gap) + ' ' + C);
+      s.setAttribute('stroke-dashoffset', -offset);
+      svg.appendChild(s);
+      offset += len;
+    });
+    $('c-tot').textContent = euro.format(totale);
+
+    // legenda (solo le principali)
+    var leg = $('legenda');
+    leg.innerHTML = '';
+    gruppi.forEach(function (g) {
+      var r = el('div', 'leg');
+      var dot = el('span', 'dot'); dot.style.background = g.col;
+      r.appendChild(dot);
+      r.appendChild(el('span', 'n', g.nome));
+      r.appendChild(el('span', 'p', Math.round(g.v / totale * 100) + '%'));
+      leg.appendChild(r);
+    });
+
+    // lista con barre di budget
+    var lista = $('lista');
+    lista.innerHTML = '';
+    cats.forEach(function (c) {
+      var r = el('div', 'cat');
+      var top = el('div', 'top');
+      var dot = el('span', 'dot'); dot.style.background = colore[c.nome] || GRIGIO;
+      top.appendChild(dot);
+      top.appendChild(el('span', 'n', c.nome));
+      top.appendChild(el('b', '', euro.format(c.speso)));
+      r.appendChild(top);
+      if (c.budget > 0) {
+        var ratio = c.speso / c.budget;
+        var col = ratio > 1 ? '#fb7185' : (ratio >= 0.8 ? '#fbbf24' : '#34d399');
+        var bar = el('div', 'bar');
+        var i = el('i');
+        i.style.width = Math.max(0, Math.min(ratio, 1)) * 100 + '%';
+        i.style.background = col;
+        bar.appendChild(i);
+        r.appendChild(bar);
+        var meta = el('div', 'meta');
+        meta.appendChild(el('span', '', 'budget ' + euro.format(c.budget)));
+        var res = c.budget - c.speso;
+        meta.appendChild(el('span', '', res >= 0 ? 'restano ' + euro.format(res) : 'sforato di ' + euro.format(-res)));
+        r.appendChild(meta);
+      }
+      lista.appendChild(r);
+    });
   }
 
   function disegna(d) {
@@ -257,6 +380,8 @@
         anello.style.strokeDasharray = (Math.min(t.perc, 100) / 100 * C) + ' ' + C;
       }, 60);
     }
+
+    disegnaCategorie(d);
 
     // schede per conto
     var box = $('conti');
