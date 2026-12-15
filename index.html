@@ -1,45 +1,229 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Finanze</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-</head>
-<body style="font-family: sans-serif; text-align: center; padding: 40px;">
-  <h1>Ciao! 👋</h1>
-  <p id="stato">Caricamento…</p>
-  <h2 id="numero"></h2>
-  <p id="periodo" style="color: #666;"></p>
-  <script>
-    var URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyGKfI-jWli9SAXYa1dlIdoMId3BTeFQTtxk5ZM0lwPw22zzfJLu1kqlP6H0Lw5RDY/exec';
-    var tg = window.Telegram && window.Telegram.WebApp;
-    var stato = document.getElementById('stato');
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Finanze</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #0b1020;
+    --card: rgba(255,255,255,.06);
+    --line: rgba(255,255,255,.10);
+    --text: #eef1ff;
+    --muted: #9aa3c7;
+    --green: #34d399;
+    --red: #fb7185;
+    --blue: #60a5fa;
+    --amber: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(900px 500px at 10% -10%, rgba(96,165,250,.20), transparent 60%),
+      radial-gradient(800px 500px at 100% 0%, rgba(167,139,250,.16), transparent 60%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 18px 16px 48px; }
 
-    if (tg && tg.initData) {
-      tg.ready();
-      stato.textContent = 'Aperta dentro Telegram ✅ Leggo i dati…';
-      fetch(URL_SCRIPT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: tg.initData
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+           color: #052e22; background: var(--green); vertical-align: middle; }
+  select {
+    appearance: none; -webkit-appearance: none;
+    background: var(--card) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1l5 5 5-5' fill='none' stroke='%239aa3c7' stroke-width='2'/></svg>") no-repeat right 14px center;
+    color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+    padding: 11px 38px 11px 14px; font-size: 15px; font-weight: 600; min-width: 190px;
+  }
+  select option { color: #111; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 18px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .value { font-size: clamp(22px, 5.5vw, 30px); font-weight: 700; margin-top: 6px; letter-spacing: -.02em; }
+
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .kpi.uscite { grid-column: span 2; order: -1; }
+  .kpi { position: relative; overflow: hidden; }
+  .kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); }
+  .kpi.entrate  { --c: var(--green); }
+  .kpi.uscite   { --c: var(--red); }
+  .kpi.investito{ --c: var(--blue); }
+  .kpi .value   { color: var(--c); }
+  @media (min-width: 640px) {
+    .kpis { grid-template-columns: repeat(3, 1fr); }
+    .kpi.uscite { grid-column: auto; order: 0; }
+  }
+
+  .budget { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+  .ring { position: relative; width: 150px; height: 150px; flex: none; margin: 0 auto; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .bg { stroke: rgba(255,255,255,.09); }
+  .ring .fg { stroke: var(--ringc, var(--green)); stroke-linecap: round; transition: stroke-dasharray 1s ease, stroke .4s; }
+  .ring .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring .perc { font-size: 30px; font-weight: 800; letter-spacing: -.03em; }
+  .ring .small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .info { flex: 1; min-width: 220px; }
+  .riga { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .riga:last-child { border-bottom: 0; }
+  .riga span:first-child { color: var(--muted); }
+  .riga b { font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; margin-top: 12px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+          background: color-mix(in srgb, var(--ringc, var(--green)) 18%, transparent); color: var(--ringc, var(--green)); }
+  .titolo { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+  .titolo h2 { margin: 0; font-size: 17px; }
+
+  #msg { text-align: center; color: var(--muted); padding: 60px 10px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Finanze</h1>
+      <div class="sub" id="date"></div>
+    </div>
+    <select id="periodo" class="hidden" aria-label="Periodo"></select>
+  </header>
+
+  <div id="msg">Caricamento…</div>
+
+  <div id="dash" class="hidden">
+    <section class="kpis">
+      <div class="card kpi entrate"><div class="label">Entrate</div><div class="value" id="k-entrate"></div></div>
+      <div class="card kpi uscite"><div class="label">Uscite</div><div class="value" id="k-uscite"></div></div>
+      <div class="card kpi investito"><div class="label">Investito</div><div class="value" id="k-investito"></div></div>
+    </section>
+
+    <section class="card">
+      <div class="titolo"><h2>Budget Trade Republic</h2></div>
+      <div id="budget-ok" class="budget">
+        <div class="ring">
+          <svg viewBox="0 0 120 120">
+            <circle class="bg" cx="60" cy="60" r="52" fill="none" stroke-width="12"></circle>
+            <circle class="fg" id="anello" cx="60" cy="60" r="52" fill="none" stroke-width="12" stroke-dasharray="0 400"></circle>
+          </svg>
+          <div class="mid"><div class="perc" id="b-perc"></div><div class="small">usato</div></div>
+        </div>
+        <div class="info">
+          <div class="riga"><span>Speso</span><b id="b-speso"></b></div>
+          <div class="riga"><span>Budget</span><b id="b-budget"></b></div>
+          <div class="riga"><span>Residuo</span><b id="b-residuo"></b></div>
+          <div class="riga hidden" id="b-giorni-riga"><span>Giorni rimasti</span><b id="b-giorni"></b></div>
+          <div class="riga hidden" id="b-algiorno-riga"><span>Disponibile al giorno</span><b id="b-algiorno"></b></div>
+          <span class="pill" id="b-stato"></span>
+        </div>
+      </div>
+      <div id="budget-no" class="sub hidden">Nessun budget impostato per questo periodo.</div>
+    </section>
+  </div>
+</div>
+
+<script>
+  var URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbyGKfI-jWli9SAXYa1dlIdoMId3BTeFQTtxk5ZM0lwPw22zzfJLu1kqlP6H0Lw5RDY/exec';
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var $ = function (id) { return document.getElementById(id); };
+  var euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+
+  function messaggio(t) { $('msg').textContent = t; $('msg').classList.remove('hidden'); $('dash').classList.add('hidden'); }
+
+  function carica(chiave) {
+    $('msg').textContent = 'Caricamento…';
+    $('msg').classList.remove('hidden');
+    $('dash').classList.add('hidden');
+    fetch(URL_SCRIPT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ initData: tg.initData, chiave: chiave || null })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) { messaggio('Accesso negato: ' + d.errore); return; }
+        disegna(d);
       })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (d.ok) {
-            stato.textContent = 'Uscite del periodo:';
-            document.getElementById('numero').textContent = d.uscite_testo;
-            document.getElementById('periodo').textContent = d.periodo;
-          } else {
-            stato.textContent = 'Accesso negato: ' + d.errore;
-          }
-        })
-        .catch(function (e) {
-          stato.textContent = 'Errore di connessione: ' + e.message;
-        });
-    } else {
-      stato.textContent = 'Aperta fuori da Telegram (browser normale). Nessun dato.';
+      .catch(function (e) { messaggio('Errore di connessione: ' + e.message); });
+  }
+
+  function disegna(d) {
+    // selettore periodo
+    var sel = $('periodo');
+    sel.innerHTML = '';
+    d.periodi.forEach(function (p) {
+      var o = document.createElement('option');
+      o.value = p.chiave;
+      o.textContent = p.etichetta;
+      if (p.chiave === d.scelto) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.classList.remove('hidden');
+
+    // intestazione
+    var date = $('date');
+    date.textContent = 'dal ' + d.inizio + ' al ' + d.fine;
+    if (d.corrente) {
+      var b = document.createElement('span');
+      b.className = 'badge';
+      b.textContent = 'in corso';
+      date.appendChild(b);
     }
-  </script>
+
+    // riquadri
+    $('k-entrate').textContent = euro.format(d.entrate);
+    $('k-uscite').textContent = euro.format(d.uscite);
+    $('k-investito').textContent = euro.format(d.investito);
+
+    // budget
+    var t = d.tr;
+    $('budget-ok').classList.toggle('hidden', !t);
+    $('budget-no').classList.toggle('hidden', !!t);
+    if (t) {
+      var colore = t.perc > 100 ? 'var(--red)' : (t.perc >= 80 ? 'var(--amber)' : 'var(--green)');
+      var stato = t.perc > 100 ? 'Budget superato' : (t.perc >= 80 ? 'Attenzione' : 'Sotto controllo');
+      var box = $('budget-ok');
+      box.style.setProperty('--ringc', colore);
+      $('b-stato').style.setProperty('--ringc', colore);
+      $('b-stato').textContent = stato;
+      $('b-perc').textContent = Math.round(t.perc) + '%';
+      $('b-speso').textContent = euro.format(t.speso);
+      $('b-budget').textContent = euro.format(t.budget);
+      $('b-residuo').textContent = euro.format(t.residuo);
+      $('b-residuo').style.color = t.residuo < 0 ? 'var(--red)' : 'var(--green)';
+      $('b-giorni-riga').classList.toggle('hidden', !t.giorni);
+      $('b-algiorno-riga').classList.toggle('hidden', !t.algiorno);
+      if (t.giorni) $('b-giorni').textContent = t.giorni;
+      if (t.algiorno) $('b-algiorno').textContent = euro.format(t.algiorno);
+
+      var C = 2 * Math.PI * 52;
+      var anello = $('anello');
+      anello.style.strokeDasharray = '0 ' + C;
+      setTimeout(function () {
+        anello.style.strokeDasharray = (Math.min(t.perc, 100) / 100 * C) + ' ' + C;
+      }, 60);
+    }
+
+    $('msg').classList.add('hidden');
+    $('dash').classList.remove('hidden');
+  }
+
+  $('periodo').addEventListener('change', function () { carica(Number(this.value)); });
+
+  if (tg && tg.initData) {
+    tg.ready();
+    try { tg.expand(); tg.setBackgroundColor('#0b1020'); tg.setHeaderColor('#0b1020'); } catch (e) {}
+    carica(null);
+  } else {
+    messaggio('Aperta fuori da Telegram (browser normale). Nessun dato.');
+  }
+</script>
 </body>
 </html>
