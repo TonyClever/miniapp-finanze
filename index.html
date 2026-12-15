@@ -105,6 +105,17 @@
   .cat .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 5px; }
   .nota { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 
+  /* andamento */
+  .chartleg { display: flex; justify-content: center; gap: 18px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .chartleg span { display: inline-flex; align-items: center; gap: 6px; }
+  .chartleg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .tab .r { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .tab .r:last-child { border-bottom: 0; }
+  .tab .r > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+  .tab .h { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .tab .r.sel { font-weight: 700; }
+  .tab .nb { margin-top: 10px; font-size: 12px; color: var(--muted); }
+
   /* conti */
   .conti { display: grid; grid-template-columns: 1fr; gap: 12px; }
   @media (min-width: 640px) { .conti { grid-template-columns: repeat(3, 1fr); } }
@@ -185,6 +196,16 @@
       </div>
     </section>
 
+    <div class="sezione">Andamento</div>
+    <section class="card">
+      <div class="chartleg">
+        <span><i style="background:#34d399"></i>Entrate</span>
+        <span><i style="background:#fb7185"></i>Uscite</span>
+      </div>
+      <svg id="grafico" viewBox="0 0 360 190" style="width:100%;max-width:560px;display:block;margin:0 auto;"></svg>
+      <div class="tab" id="tabella" style="margin-top:16px;"></div>
+    </section>
+
     <div class="sezione">Per conto</div>
     <section class="conti" id="conti"></section>
   </div>
@@ -195,10 +216,12 @@
   var tg = window.Telegram && window.Telegram.WebApp;
   var $ = function (id) { return document.getElementById(id); };
   var euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+  var euro0 = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
   var COLORI_CONTO = { 'Trade Republic': '#60a5fa', 'Intesa Sanpaolo': '#34d399', 'Revolut': '#a78bfa', 'Altro': '#fb7185' };
   var PALETTE = ['#60a5fa', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#22d3ee', '#f97316'];
   var GRIGIO = '#64748b';
   var SVGNS = 'http://www.w3.org/2000/svg';
+  var MESI_BREVI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
   var vista = 'Trade Republic';   // filtro attivo per le categorie (all'apertura: Trade Republic)
   var ultimi = null;              // ultimi dati ricevuti
 
@@ -225,6 +248,12 @@
     var e = document.createElement(tag);
     if (classe) e.className = classe;
     if (testo !== undefined) e.textContent = testo;
+    return e;
+  }
+
+  function svgEl(tag, attrs) {
+    var e = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
     return e;
   }
 
@@ -288,10 +317,7 @@
     var svg = $('donut');
     svg.innerHTML = '';
     var C = 2 * Math.PI * 52;
-    var fondo = document.createElementNS(SVGNS, 'circle');
-    fondo.setAttribute('cx', 60); fondo.setAttribute('cy', 60); fondo.setAttribute('r', 52);
-    fondo.setAttribute('fill', 'none'); fondo.setAttribute('stroke', 'rgba(255,255,255,.09)'); fondo.setAttribute('stroke-width', 14);
-    svg.appendChild(fondo);
+    svg.appendChild(svgEl('circle', { cx: 60, cy: 60, r: 52, fill: 'none', stroke: 'rgba(255,255,255,.09)', 'stroke-width': 14 }));
 
     var gruppi = [];
     if (totale > 0) {
@@ -305,12 +331,10 @@
     gruppi.forEach(function (g) {
       var len = g.v / totale * C;
       var gap = len > 4 ? 2 : 0;
-      var s = document.createElementNS(SVGNS, 'circle');
-      s.setAttribute('cx', 60); s.setAttribute('cy', 60); s.setAttribute('r', 52);
-      s.setAttribute('fill', 'none'); s.setAttribute('stroke', g.col); s.setAttribute('stroke-width', 14);
-      s.setAttribute('stroke-dasharray', (len - gap) + ' ' + C);
-      s.setAttribute('stroke-dashoffset', -offset);
-      svg.appendChild(s);
+      svg.appendChild(svgEl('circle', {
+        cx: 60, cy: 60, r: 52, fill: 'none', stroke: g.col, 'stroke-width': 14,
+        'stroke-dasharray': (len - gap) + ' ' + C, 'stroke-dashoffset': -offset
+      }));
       offset += len;
     });
     $('c-tot').textContent = euro.format(netto);
@@ -365,6 +389,62 @@
     } else {
       nota.classList.add('hidden');
     }
+  }
+
+  function meseBreve(chiave) { return MESI_BREVI[(chiave % 100) - 1] || String(chiave); }
+
+  function disegnaAndamento(d) {
+    var dati = d.andamento || [];
+    var svg = $('grafico');
+    svg.innerHTML = '';
+    var tab = $('tabella');
+    tab.innerHTML = '';
+    var n = dati.length;
+    if (!n) return;
+
+    var max = 0;
+    dati.forEach(function (x) { max = Math.max(max, x.entrate, x.uscite); });
+    if (max <= 0) max = 1;
+
+    var base = 160, alto = 140, x0 = 10, larg = 340, slot = larg / n;
+    var bw = Math.min(slot * 0.32, 26);
+
+    // linee guida
+    [0.5, 1].forEach(function (f) {
+      var y = base - alto * f;
+      svg.appendChild(svgEl('line', { x1: x0, x2: x0 + larg, y1: y, y2: y, stroke: 'rgba(255,255,255,.08)', 'stroke-dasharray': '3 4' }));
+    });
+    svg.appendChild(svgEl('line', { x1: x0, x2: x0 + larg, y1: base, y2: base, stroke: 'rgba(255,255,255,.18)' }));
+
+    dati.forEach(function (x, i) {
+      var cx = x0 + slot * i + slot / 2;
+      var ultimo = i === n - 1;
+      [[x.entrate, '#34d399', cx - bw - 2], [x.uscite, '#fb7185', cx + 2]].forEach(function (b) {
+        var h = Math.max(0, b[0]) / max * alto;
+        if (h > 0 && h < 2) h = 2;
+        if (h > 0) svg.appendChild(svgEl('rect', { x: b[2], y: base - h, width: bw, height: h, rx: 4, fill: b[1], opacity: ultimo ? 1 : 0.7 }));
+      });
+      var t = svgEl('text', { x: cx, y: base + 20, 'text-anchor': 'middle', 'font-size': 12, fill: ultimo ? '#eef1ff' : '#9aa3c7', 'font-weight': ultimo ? 700 : 400 });
+      t.textContent = meseBreve(x.chiave);
+      svg.appendChild(t);
+    });
+
+    // tabella: dal più recente
+    var intest = el('div', 'r h');
+    ['Periodo', 'Entrate', 'Uscite', 'Resta'].forEach(function (t) { intest.appendChild(el('span', '', t)); });
+    tab.appendChild(intest);
+    dati.slice().reverse().forEach(function (x, i) {
+      var resta = x.entrate - x.uscite - x.investito;
+      var r = el('div', 'r' + (i === 0 ? ' sel' : ''));
+      r.appendChild(el('span', '', meseBreve(x.chiave) + ' ' + Math.floor(x.chiave / 100)));
+      r.appendChild(el('span', '', euro0.format(x.entrate)));
+      r.appendChild(el('span', '', euro0.format(x.uscite)));
+      var rs = el('span', '', euro0.format(resta));
+      rs.style.color = resta < 0 ? '#fb7185' : '#34d399';
+      r.appendChild(rs);
+      tab.appendChild(r);
+    });
+    tab.appendChild(el('div', 'nb', '"Resta" = entrate − uscite − investito. Il periodo in corso è parziale.'));
   }
 
   function disegna(d) {
@@ -426,6 +506,7 @@
     }
 
     disegnaCategorie(d);
+    disegnaAndamento(d);
 
     // schede per conto
     var box = $('conti');
