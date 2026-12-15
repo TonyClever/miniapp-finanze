@@ -109,7 +109,7 @@
   .chartleg { display: flex; justify-content: center; gap: 18px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
   .chartleg span { display: inline-flex; align-items: center; gap: 6px; }
   .chartleg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-  .tab .r { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .tab .r { display: grid; grid-template-columns: 1.8fr 1fr 1fr 1fr; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
   .tab .r:last-child { border-bottom: 0; }
   .tab .r > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
   .tab .h { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
@@ -393,6 +393,13 @@
 
   function meseBreve(chiave) { return MESI_BREVI[(chiave % 100) - 1] || String(chiave); }
 
+  // "2026-12-10" -> "10 dic" (se la data manca, usa il mese della chiave del periodo)
+  function dataBrevissima(iso, chiave) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return meseBreve(chiave);
+    return parseInt(m[3], 10) + ' ' + MESI_BREVI[parseInt(m[2], 10) - 1];
+  }
+
   function disegnaAndamento(d) {
     var dati = d.andamento || [];
     var svg = $('grafico');
@@ -425,7 +432,7 @@
         if (h > 0) svg.appendChild(svgEl('rect', { x: b[2], y: base - h, width: bw, height: h, rx: 4, fill: b[1], opacity: ultimo ? 1 : 0.7 }));
       });
       var t = svgEl('text', { x: cx, y: base + 20, 'text-anchor': 'middle', 'font-size': 12, fill: ultimo ? '#eef1ff' : '#9aa3c7', 'font-weight': ultimo ? 700 : 400 });
-      t.textContent = meseBreve(x.chiave);
+      t.textContent = dataBrevissima(x.inizio, x.chiave);
       svg.appendChild(t);
     });
 
@@ -436,7 +443,7 @@
     dati.slice().reverse().forEach(function (x, i) {
       var resta = x.entrate - x.uscite - x.investito;
       var r = el('div', 'r' + (i === 0 ? ' sel' : ''));
-      r.appendChild(el('span', '', meseBreve(x.chiave) + ' ' + Math.floor(x.chiave / 100)));
+      r.appendChild(el('span', '', dataBrevissima(x.inizio, x.chiave) + ' → ' + dataBrevissima(x.fine, x.chiave)));
       r.appendChild(el('span', '', euro0.format(x.entrate)));
       r.appendChild(el('span', '', euro0.format(x.uscite)));
       var rs = el('span', '', euro0.format(resta));
