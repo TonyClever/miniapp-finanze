@@ -109,12 +109,30 @@
   .chartleg { display: flex; justify-content: center; gap: 18px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
   .chartleg span { display: inline-flex; align-items: center; gap: 6px; }
   .chartleg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .piccolo { text-align: center; font-size: 12px; color: var(--muted); margin: 4px 0 0; }
   .tab .r { display: grid; grid-template-columns: 1.8fr 1fr 1fr 1fr; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
   .tab .r:last-child { border-bottom: 0; }
   .tab .r > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
   .tab .h { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .tab.inv .h { text-transform: none; letter-spacing: 0; }
   .tab .r.sel { font-weight: 700; }
   .tab .nb { margin-top: 10px; font-size: 12px; color: var(--muted); }
+
+  /* investimenti */
+  .invk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+  .invk .card { padding: 14px 12px; }
+  .invk .value { font-size: clamp(15px, 4.6vw, 24px); }
+  .invk .piccolo { text-align: left; margin-top: 2px; }
+  .fondi { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .fondo { position: relative; overflow: hidden; }
+  .fondo::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--c); }
+  .fondo .nome { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+  .fondo .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .fondo .isin { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+  .fondo .value { color: var(--c); font-size: 24px; margin-top: 2px; }
+  .fondo .riga { font-size: 14px; padding: 6px 0; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
 
   /* conti */
   .conti { display: grid; grid-template-columns: 1fr; gap: 12px; }
@@ -203,8 +221,27 @@
         <span><i style="background:#fb7185"></i>Uscite</span>
       </div>
       <svg id="grafico" viewBox="0 0 360 190" style="width:100%;max-width:560px;display:block;margin:0 auto;"></svg>
+      <p class="piccolo">Sotto le barre: il mese in cui inizia il periodo. Le date esatte sono nella tabella.</p>
       <div class="tab" id="tabella" style="margin-top:16px;"></div>
     </section>
+
+    <div id="inv-sez" class="hidden">
+      <div class="sezione">Investimenti</div>
+      <section class="invk">
+        <div class="card"><div class="label">Valore</div><div class="value" id="i-valore" style="color:#60a5fa"></div></div>
+        <div class="card"><div class="label">Costo</div><div class="value" id="i-costo"></div></div>
+        <div class="card"><div class="label">Rendimento</div><div class="value" id="i-rend"></div><div class="piccolo" id="i-perc"></div></div>
+      </section>
+      <section class="fondi" id="fondi"></section>
+      <section class="card">
+        <div class="titolo"><h2>Acquisti per periodo</h2></div>
+        <div class="chartleg" id="inv-leg"></div>
+        <svg id="inv-grafico" viewBox="0 0 360 190" style="width:100%;max-width:560px;display:block;margin:0 auto;"></svg>
+        <p class="piccolo">Come sopra: il mese in cui inizia il periodo. Include la parte pagata con il cashback.</p>
+        <div class="tab inv" id="inv-tab" style="margin-top:16px;"></div>
+        <div class="nota hidden" id="inv-nota"></div>
+      </section>
+    </div>
 
     <div class="sezione">Per conto</div>
     <section class="conti" id="conti"></section>
@@ -218,6 +255,7 @@
   var euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
   var euro0 = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
   var COLORI_CONTO = { 'Trade Republic': '#60a5fa', 'Intesa Sanpaolo': '#34d399', 'Revolut': '#a78bfa', 'Altro': '#fb7185' };
+  var COLORI_FONDO = ['#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#fb7185'];
   var PALETTE = ['#60a5fa', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#22d3ee', '#f97316'];
   var GRIGIO = '#64748b';
   var SVGNS = 'http://www.w3.org/2000/svg';
@@ -432,7 +470,7 @@
         if (h > 0) svg.appendChild(svgEl('rect', { x: b[2], y: base - h, width: bw, height: h, rx: 4, fill: b[1], opacity: ultimo ? 1 : 0.7 }));
       });
       var t = svgEl('text', { x: cx, y: base + 20, 'text-anchor': 'middle', 'font-size': 12, fill: ultimo ? '#eef1ff' : '#9aa3c7', 'font-weight': ultimo ? 700 : 400 });
-      t.textContent = dataBrevissima(x.inizio, x.chiave);
+      t.textContent = meseBreve(x.chiave);
       svg.appendChild(t);
     });
 
@@ -452,6 +490,132 @@
       tab.appendChild(r);
     });
     tab.appendChild(el('div', 'nb', '"Resta" = entrate − uscite − investito. Il periodo in corso è parziale.'));
+  }
+
+  // +1,2% / -0,7%
+  function percSegno(p) {
+    var s = Math.abs(p).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return (p > 0 ? '+' : (p < 0 ? '−' : '')) + s + '%';
+  }
+  function nomeBreve(nome) { return String(nome).replace(/^Core\s+/i, ''); }
+
+  function disegnaInvestimenti(d) {
+    var inv = d.investimenti;
+    $('inv-sez').classList.toggle('hidden', !inv);
+    if (!inv) return;
+    var t = inv.totale;
+
+    // riquadri
+    $('i-valore').textContent = euro.format(t.valore);
+    $('i-costo').textContent = euro.format(t.costo);
+    var rend = $('i-rend');
+    rend.textContent = euro.format(t.rend);
+    rend.className = 'value ' + (t.rend >= 0 ? 'pos' : 'neg');
+    $('i-perc').textContent = percSegno(t.perc);
+    $('i-perc').style.color = t.rend >= 0 ? '#34d399' : '#fb7185';
+
+    // una scheda per fondo
+    var box = $('fondi');
+    box.innerHTML = '';
+    var tuttiApp = true;
+    inv.fondi.forEach(function (f, i) {
+      if (!f.prezzoApp) tuttiApp = false;
+      var card = el('div', 'card fondo');
+      card.style.setProperty('--c', COLORI_FONDO[i % COLORI_FONDO.length]);
+      var nome = el('div', 'nome');
+      nome.appendChild(el('span', 'dot'));
+      nome.appendChild(el('span', '', f.nome));
+      card.appendChild(nome);
+      if (f.isin) card.appendChild(el('div', 'isin', f.isin));
+      card.appendChild(el('div', 'label', 'Valore'));
+      card.appendChild(el('div', 'value', euro.format(f.valore)));
+      card.appendChild(riga('Quote', f.quote.toLocaleString('it-IT', { maximumFractionDigits: 6 })));
+      card.appendChild(riga(f.prezzoApp ? 'Prezzo (app)' : 'Prezzo (ultimo acquisto)', euro.format(f.prezzo)));
+      card.appendChild(riga('Costo', euro.format(f.costo)));
+      card.appendChild(riga('di cui cashback', euro.format(f.cashback)));
+      var r = riga('Rendimento', euro.format(f.rend) + ' (' + percSegno(f.perc) + ')');
+      r.lastChild.className = f.rend >= 0 ? 'pos' : 'neg';
+      card.appendChild(r);
+      box.appendChild(card);
+    });
+
+    // grafico a barre impilate: acquisti per periodo
+    var periodi = inv.periodi || [];
+    var n = periodi.length;
+    var leg = $('inv-leg');
+    leg.innerHTML = '';
+    inv.fondi.forEach(function (f, i) {
+      var s = el('span');
+      var q = el('i'); q.style.background = COLORI_FONDO[i % COLORI_FONDO.length];
+      s.appendChild(q);
+      s.appendChild(document.createTextNode(nomeBreve(f.nome)));
+      leg.appendChild(s);
+    });
+
+    var svg = $('inv-grafico');
+    svg.innerHTML = '';
+    var tab = $('inv-tab');
+    tab.innerHTML = '';
+    if (n) {
+      var totali = periodi.map(function (p) { return p.valori.reduce(function (a, b) { return a + b; }, 0); });
+      var max = Math.max.apply(null, totali);
+      if (!(max > 0)) max = 1;
+      var base = 160, alto = 125, x0 = 10, larg = 340, slot = larg / n;
+      var bw = Math.min(slot * 0.5, 34);
+
+      svg.appendChild(svgEl('line', { x1: x0, x2: x0 + larg, y1: base, y2: base, stroke: 'rgba(255,255,255,.18)' }));
+      periodi.forEach(function (p, i) {
+        var cx = x0 + slot * i + slot / 2;
+        var ultimo = i === n - 1;
+        var y = base;
+        p.valori.forEach(function (v, k) {
+          var h = Math.max(0, v) / max * alto;
+          if (h > 0 && h < 2) h = 2;
+          if (h > 0) {
+            y -= h;
+            svg.appendChild(svgEl('rect', {
+              x: cx - bw / 2, y: y, width: bw, height: h, rx: 3,
+              fill: COLORI_FONDO[k % COLORI_FONDO.length], opacity: ultimo ? 1 : 0.7
+            }));
+          }
+        });
+        if (totali[i] > 0) {
+          var tt = svgEl('text', { x: cx, y: y - 6, 'text-anchor': 'middle', 'font-size': 11, fill: '#9aa3c7' });
+          tt.textContent = euro0.format(totali[i]);
+          svg.appendChild(tt);
+        }
+        var lb = svgEl('text', { x: cx, y: base + 20, 'text-anchor': 'middle', 'font-size': 12, fill: ultimo ? '#eef1ff' : '#9aa3c7', 'font-weight': ultimo ? 700 : 400 });
+        lb.textContent = meseBreve(p.chiave);
+        svg.appendChild(lb);
+      });
+
+      // tabella: dal periodo più recente
+      var colonne = '1.9fr ' + inv.fondi.map(function () { return '1fr'; }).join(' ') + ' 1fr';
+      var intest = el('div', 'r h');
+      intest.style.gridTemplateColumns = colonne;
+      intest.appendChild(el('span', '', 'Periodo'));
+      inv.fondi.forEach(function (f) { intest.appendChild(el('span', '', nomeBreve(f.nome))); });
+      intest.appendChild(el('span', '', 'Totale'));
+      tab.appendChild(intest);
+      periodi.slice().reverse().forEach(function (p, idx) {
+        var i = n - 1 - idx;
+        var r = el('div', 'r' + (idx === 0 ? ' sel' : ''));
+        r.style.gridTemplateColumns = colonne;
+        r.appendChild(el('span', '', dataBrevissima(p.inizio, p.chiave) + ' → ' + dataBrevissima(p.fine, p.chiave)));
+        p.valori.forEach(function (v) { r.appendChild(el('span', '', euro.format(v))); });
+        r.appendChild(el('span', '', euro.format(totali[i])));
+        tab.appendChild(r);
+      });
+    }
+
+    // nota sul prezzo di riferimento
+    var nota = $('inv-nota');
+    if (!tuttiApp) {
+      nota.textContent = 'Dove è scritto «ultimo acquisto», il valore usa il prezzo dell\'ultimo acquisto, quindi il rendimento è indicativo. Per il valore reale inserisci il prezzo dell\'app nella colonna «Prezzo attuale (app)» della scheda Investimenti del foglio.';
+      nota.classList.remove('hidden');
+    } else {
+      nota.classList.add('hidden');
+    }
   }
 
   function disegna(d) {
@@ -514,6 +678,7 @@
 
     disegnaCategorie(d);
     disegnaAndamento(d);
+    disegnaInvestimenti(d);
 
     // schede per conto
     var box = $('conti');
