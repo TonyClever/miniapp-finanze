@@ -149,6 +149,42 @@
   .conto .avviso { margin-top: 10px; font-size: 13px; font-weight: 600; color: #fb7185; }
   .vuoto { color: var(--muted); font-size: 13px; margin-top: 8px; }
 
+  .conto.click { cursor: pointer; transition: border-color .2s, transform .15s; }
+  .conto.click:hover { border-color: rgba(255,255,255,.28); }
+  .conto.click:active { transform: scale(.985); }
+  .conto .vai { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--c); }
+
+  /* pagina del conto */
+  .indietro { display: inline-flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--line);
+              color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 9px 14px; border-radius: 12px;
+              cursor: pointer; margin-bottom: 14px; }
+  .stitolo { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+  .stitolo .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; }
+  .skpi .value { font-size: clamp(15px, 4.6vw, 24px); }
+  .skpi .card { padding: 14px 10px; }
+  .skpi .label { font-size: 10.5px; letter-spacing: .03em; }
+  .filtri { display: grid; gap: 10px; margin: 14px 0 12px; }
+  .filtri .seg { margin-bottom: 0; }
+  .filtri input, .filtri select { width: 100%; min-width: 0; font-size: 16px; }
+  .filtri input { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+                  padding: 11px 14px; font-family: inherit; outline: none; }
+  .filtri input::placeholder { color: var(--muted); }
+  .riepmov { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); margin: 0 2px 10px; }
+  .mov { padding: 8px 12px; }
+  .mov .r { display: grid; grid-template-columns: 38px 84px 1fr 54px; gap: 8px; align-items: center;
+            padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .mov .r:last-child { border-bottom: 0; }
+  .mov .h { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; padding: 6px 0; }
+  .mov .dt { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mov .imp { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--tc); }
+  .mov .h .imp { color: var(--muted); font-weight: 400; }
+  .mov .mc { min-width: 0; }
+  .mov .mc .a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mov .mc .b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .mov .tp { font-size: 10.5px; font-weight: 700; padding: 3px 0; border-radius: 999px; text-align: center;
+             background: rgba(255,255,255,.08); color: var(--tc); }
+  .mov .h .tp { background: none; color: var(--muted); font-weight: 400; text-align: left; padding-left: 0; }
+
   #msg { text-align: center; color: var(--muted); padding: 60px 10px; }
   .hidden { display: none; }
 </style>
@@ -249,6 +285,28 @@
     <div class="sezione">Per conto</div>
     <section class="conti" id="conti"></section>
   </div>
+
+  <div id="sub" class="hidden">
+    <button type="button" class="indietro" id="s-indietro">‹ Indietro</button>
+    <h2 class="stitolo"><span class="dot"></span><span id="s-nome"></span></h2>
+    <section class="invk skpi">
+      <div class="card"><div class="label">Uscite</div><div class="value" id="s-uscite" style="color:#fb7185"></div></div>
+      <div class="card"><div class="label">Entrate</div><div class="value" id="s-entrate" style="color:#34d399"></div></div>
+      <div class="card"><div class="label">Investito</div><div class="value" id="s-investito" style="color:#60a5fa"></div></div>
+    </section>
+    <div class="sub hidden" id="s-budget" style="margin:-2px 2px 6px;"></div>
+    <div class="filtri">
+      <div class="seg" id="s-tipo">
+        <button type="button" data-t="tutti" class="on">Tutti</button>
+        <button type="button" data-t="Entrata">Entrate</button>
+        <button type="button" data-t="Uscita">Uscite</button>
+      </div>
+      <select id="s-cat" aria-label="Categoria"></select>
+      <input type="search" id="s-cerca" placeholder="Cerca nei movimenti…" autocomplete="off">
+    </div>
+    <div class="riepmov"><span id="s-n"></span><b id="s-tot"></b></div>
+    <section class="card mov" id="s-lista"></section>
+  </div>
 </div>
 
 <script>
@@ -265,13 +323,19 @@
   var MESI_BREVI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
   var vista = 'Trade Republic';   // filtro attivo per le categorie (all'apertura: Trade Republic)
   var ultimi = null;              // ultimi dati ricevuti
+  var contoAperto = null;         // nome del conto aperto nella sua pagina (null = pagina principale)
+  var fTipo = 'tutti', fCat = '', fTesto = '';
 
-  function messaggio(t) { $('msg').textContent = t; $('msg').classList.remove('hidden'); $('dash').classList.add('hidden'); }
+  function messaggio(t) {
+    $('msg').textContent = t; $('msg').classList.remove('hidden');
+    $('dash').classList.add('hidden'); $('sub').classList.add('hidden');
+  }
 
   function carica(chiave) {
     $('msg').textContent = 'Caricamento…';
     $('msg').classList.remove('hidden');
     $('dash').classList.add('hidden');
+    $('sub').classList.add('hidden');
     fetch(URL_SCRIPT, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
@@ -321,10 +385,131 @@
     card.appendChild(riga('Investito', euro.format(c.investito)));
     if (allarme) {
       card.appendChild(el('div', 'avviso', '⚠️ Da controllare: ci sono movimenti con un conto non riconosciuto'));
-    } else if (!c.n) {
-      card.appendChild(el('div', 'vuoto', 'Nessun movimento in questo periodo'));
+    } else {
+      if (!c.n) card.appendChild(el('div', 'vuoto', 'Nessun movimento in questo periodo'));
+      card.appendChild(el('div', 'vai', 'Vedi i movimenti ›'));
+      card.className += ' click';
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.addEventListener('click', function () { apriConto(c.nome); });
+      card.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') apriConto(c.nome); });
     }
     return card;
+  }
+
+  // ----- pagina di un conto -----
+  var COLORI_TIPO = { 'Entrata': '#34d399', 'Uscita': '#fb7185', 'Investimento': '#60a5fa' };
+  var NOME_TIPO = { 'Entrata': 'Entrata', 'Uscita': 'Uscita', 'Investimento': 'Invest.' };
+
+  function dataGM(iso) {
+    var m = /^\d{4}-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? m[2] + '/' + m[1] : '—';
+  }
+
+  function mostraPagina() {
+    $('dash').classList.toggle('hidden', !!contoAperto || !ultimi);
+    $('sub').classList.toggle('hidden', !contoAperto || !ultimi);
+    try { if (contoAperto) tg.BackButton.show(); else tg.BackButton.hide(); } catch (e) {}
+    if (contoAperto && ultimi) disegnaConto(ultimi);
+  }
+
+  function apriConto(nome) {
+    contoAperto = nome; fTipo = 'tutti'; fCat = ''; fTesto = '';
+    $('s-cerca').value = '';
+    mostraPagina();
+    window.scrollTo(0, 0);
+  }
+
+  function chiudiConto() {
+    contoAperto = null;
+    mostraPagina();
+    window.scrollTo(0, 0);
+  }
+
+  function disegnaConto(d) {
+    var nome = contoAperto;
+    var c = null;
+    (d.conti || []).forEach(function (x) { if (x.nome === nome) c = x; });
+    $('sub').style.setProperty('--c', COLORI_CONTO[nome] || '#fbbf24');
+    $('s-nome').textContent = nome;
+    $('s-uscite').textContent = euro.format(c ? c.uscite : 0);
+    $('s-entrate').textContent = euro.format(c ? c.entrate : 0);
+    $('s-investito').textContent = euro.format(c ? c.investito : 0);
+
+    var bud = $('s-budget');
+    if (nome === 'Trade Republic' && d.tr) {
+      bud.textContent = 'Budget del periodo: speso ' + euro.format(d.tr.speso) + ' su ' + euro.format(d.tr.budget) + ' (' + Math.round(d.tr.perc) + '%)';
+      bud.classList.remove('hidden');
+    } else {
+      bud.classList.add('hidden');
+    }
+
+    var lista = $('s-lista');
+    lista.innerHTML = '';
+    if (!d.movimenti) {
+      $('s-n').textContent = '';
+      $('s-tot').textContent = '';
+      lista.appendChild(el('div', 'vuoto', 'Elenco non disponibile: manca la nuova versione dello script (Distribuisci → Gestisci distribuzioni → Nuova versione).'));
+      return;
+    }
+    var tutti = d.movimenti.filter(function (m) { return m.c === nome; });
+
+    // categorie presenti in questo conto
+    var cats = [];
+    tutti.forEach(function (m) { if (cats.indexOf(m.k) < 0) cats.push(m.k); });
+    cats.sort(function (a, b) { return a.localeCompare(b, 'it'); });
+    if (fCat && cats.indexOf(fCat) < 0) fCat = '';
+    var sel = $('s-cat');
+    sel.innerHTML = '';
+    var o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Tutte le categorie'; sel.appendChild(o0);
+    cats.forEach(function (k) {
+      var o = document.createElement('option'); o.value = k; o.textContent = k || 'Senza categoria';
+      sel.appendChild(o);
+    });
+    sel.value = fCat;
+
+    // pulsanti Tutti / Entrate / Uscite
+    var bott = $('s-tipo').getElementsByTagName('button');
+    for (var i = 0; i < bott.length; i++) bott[i].className = bott[i].getAttribute('data-t') === fTipo ? 'on' : '';
+
+    // filtri
+    var q = fTesto.trim().toLowerCase();
+    var vis = tutti.filter(function (m) {
+      if (fTipo !== 'tutti' && m.g !== fTipo) return false;
+      if (fCat && m.k !== fCat) return false;
+      if (q && (m.t + ' ' + m.k).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    vis.sort(function (a, b) { return a.d < b.d ? 1 : (a.d > b.d ? -1 : b.n - a.n); });
+
+    var somma = 0;
+    vis.forEach(function (m) { somma += m.i; });
+    $('s-n').textContent = vis.length + (vis.length === 1 ? ' movimento' : ' movimenti');
+    $('s-tot').textContent = 'Totale ' + euro.format(somma);
+    $('s-tot').style.color = somma < 0 ? '#fb7185' : '#34d399';
+
+    if (!vis.length) {
+      lista.appendChild(el('div', 'vuoto', tutti.length ? 'Nessun movimento con questi filtri.' : 'Nessun movimento su ' + nome + ' in questo periodo.'));
+      return;
+    }
+    var h = el('div', 'r h');
+    h.appendChild(el('span', '', 'Data'));
+    h.appendChild(el('span', 'imp', 'Importo'));
+    h.appendChild(el('span', '', 'Categoria'));
+    h.appendChild(el('span', 'tp', 'Tipo'));
+    lista.appendChild(h);
+    vis.forEach(function (m) {
+      var r = el('div', 'r');
+      r.style.setProperty('--tc', COLORI_TIPO[m.g] || '#9aa3c7');
+      r.appendChild(el('span', 'dt', dataGM(m.d)));
+      r.appendChild(el('span', 'imp', euro.format(m.i)));
+      var mc = el('div', 'mc');
+      mc.appendChild(el('div', 'a', m.k || 'Senza categoria'));
+      if (m.t) mc.appendChild(el('div', 'b', m.t));
+      r.appendChild(mc);
+      r.appendChild(el('span', 'tp', NOME_TIPO[m.g] || m.g || '—'));
+      lista.appendChild(r);
+    });
   }
 
   function disegnaCategorie(d) {
@@ -690,7 +875,7 @@
     if (d.altri) box.appendChild(schedaConto(d.altri));
 
     $('msg').classList.add('hidden');
-    $('dash').classList.remove('hidden');
+    mostraPagina();
   }
 
   $('periodo').addEventListener('change', function () { carica(Number(this.value)); });
@@ -701,6 +886,17 @@
     vista = k;
     if (ultimi) disegnaCategorie(ultimi);
   });
+
+  $('s-indietro').addEventListener('click', chiudiConto);
+  $('s-tipo').addEventListener('click', function (ev) {
+    var k = ev.target && ev.target.getAttribute ? ev.target.getAttribute('data-t') : null;
+    if (!k) return;
+    fTipo = k;
+    if (ultimi) disegnaConto(ultimi);
+  });
+  $('s-cat').addEventListener('change', function () { fCat = this.value; if (ultimi) disegnaConto(ultimi); });
+  $('s-cerca').addEventListener('input', function () { fTesto = this.value; if (ultimi) disegnaConto(ultimi); });
+  try { if (tg && tg.BackButton) tg.BackButton.onClick(chiudiConto); } catch (e) {}
 
   if (tg && tg.initData) {
     tg.ready();
