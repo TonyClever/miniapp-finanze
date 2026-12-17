@@ -120,7 +120,8 @@
 
   /* investimenti */
   .invk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
-  .invk .card { padding: 14px 12px; }
+  .invk .card { padding: 14px 10px; }
+  .invk .label { font-size: 10.5px; letter-spacing: .03em; white-space: nowrap; }
   .invk .value { font-size: clamp(15px, 4.6vw, 24px); }
   .invk .piccolo { text-align: left; margin-top: 2px; }
   .fondi { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 12px; }
@@ -131,6 +132,7 @@
   .fondo .isin { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
   .fondo .value { color: var(--c); font-size: 24px; margin-top: 2px; }
   .fondo .riga { font-size: 14px; padding: 6px 0; }
+  .avviso-inv { margin: -2px 2px 14px; font-size: 12.5px; color: var(--muted); }
   .pos { color: var(--green); }
   .neg { color: var(--red); }
 
@@ -228,18 +230,19 @@
     <div id="inv-sez" class="hidden">
       <div class="sezione">Investimenti</div>
       <section class="invk">
-        <div class="card"><div class="label">Valore</div><div class="value" id="i-valore" style="color:#60a5fa"></div></div>
-        <div class="card"><div class="label">Costo</div><div class="value" id="i-costo"></div></div>
+        <div class="card"><div class="label">Versato da te</div><div class="value" id="i-versato" style="color:#60a5fa"></div></div>
+        <div class="card"><div class="label">Cashback</div><div class="value" id="i-cashback" style="color:#fbbf24"></div></div>
         <div class="card"><div class="label">Rendimento</div><div class="value" id="i-rend"></div><div class="piccolo" id="i-perc"></div></div>
       </section>
       <section class="fondi" id="fondi"></section>
+      <div class="avviso-inv hidden" id="inv-nota"></div>
       <section class="card">
         <div class="titolo"><h2>Acquisti per periodo</h2></div>
         <div class="chartleg" id="inv-leg"></div>
         <svg id="inv-grafico" viewBox="0 0 360 190" style="width:100%;max-width:560px;display:block;margin:0 auto;"></svg>
-        <p class="piccolo">Come sopra: il mese in cui inizia il periodo. Include la parte pagata con il cashback.</p>
+        <p class="piccolo">Sotto le barre: il mese in cui inizia il periodo. Le date esatte sono nella tabella.</p>
+        <p class="piccolo">Ogni barra è il totale acquistato nel periodo, cashback compreso.</p>
         <div class="tab inv" id="inv-tab" style="margin-top:16px;"></div>
-        <div class="nota hidden" id="inv-nota"></div>
       </section>
     </div>
 
@@ -506,8 +509,8 @@
     var t = inv.totale;
 
     // riquadri
-    $('i-valore').textContent = euro.format(t.valore);
-    $('i-costo').textContent = euro.format(t.costo);
+    $('i-versato').textContent = euro.format(t.costo - t.cashback);
+    $('i-cashback').textContent = euro.format(t.cashback);
     var rend = $('i-rend');
     rend.textContent = euro.format(t.rend);
     rend.className = 'value ' + (t.rend >= 0 ? 'pos' : 'neg');
@@ -527,11 +530,11 @@
       nome.appendChild(el('span', '', f.nome));
       card.appendChild(nome);
       if (f.isin) card.appendChild(el('div', 'isin', f.isin));
-      card.appendChild(el('div', 'label', 'Valore'));
+      card.appendChild(el('div', 'label', 'Valore attuale'));
       card.appendChild(el('div', 'value', euro.format(f.valore)));
       card.appendChild(riga('Quote', f.quote.toLocaleString('it-IT', { maximumFractionDigits: 6 })));
       card.appendChild(riga(f.prezzoApp ? 'Prezzo (app)' : 'Prezzo (ultimo acquisto)', euro.format(f.prezzo)));
-      card.appendChild(riga('Costo', euro.format(f.costo)));
+      card.appendChild(riga('Investito', euro.format(f.costo)));
       card.appendChild(riga('di cui cashback', euro.format(f.cashback)));
       var r = riga('Rendimento', euro.format(f.rend) + ' (' + percSegno(f.perc) + ')');
       r.lastChild.className = f.rend >= 0 ? 'pos' : 'neg';
@@ -611,7 +614,7 @@
     // nota sul prezzo di riferimento
     var nota = $('inv-nota');
     if (!tuttiApp) {
-      nota.textContent = 'Dove è scritto «ultimo acquisto», il valore usa il prezzo dell\'ultimo acquisto, quindi il rendimento è indicativo. Per il valore reale inserisci il prezzo dell\'app nella colonna «Prezzo attuale (app)» della scheda Investimenti del foglio.';
+      nota.textContent = 'Il valore usa il prezzo dell\'ultimo acquisto, quindi il rendimento è indicativo. Per il valore reale inserisci il prezzo dell\'app nel foglio.';
       nota.classList.remove('hidden');
     } else {
       nota.classList.add('hidden');
